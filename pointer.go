@@ -7,7 +7,9 @@ import (
 	"io"
 	"net"
 	"strings"
+	"syscall"
 	"time"
+	"unsafe"
 )
 
 // Pointer is a minimal Wayland client: just enough of the protocol for
@@ -112,8 +114,17 @@ func (p *Pointer) sync(id uint32, global func(uint32, string)) error {
 
 func (p *Pointer) Sync() error { return p.sync(6, nil) }
 
+// eventTime is in the clock of Hyprland's own events. With any other, GTK takes a
+// click for a long press and closes the menu that it just opened.
+func eventTime() uint32 {
+	var ts syscall.Timespec
+	const monotonic = 1
+	syscall.Syscall(syscall.SYS_CLOCK_GETTIME, monotonic, uintptr(unsafe.Pointer(&ts)), 0)
+	return uint32(ts.Nano() / 1e6)
+}
+
 func (p *Pointer) event(opcode uint16, args ...any) error {
-	now := uint32(time.Now().UnixMilli())
+	now := eventTime()
 	err := errors.Join(p.send(pointer, opcode, append([]any{now}, args...)...), p.send(pointer, 4)) // frame
 	time.Sleep(30 * time.Millisecond)                                                               // programs miss instant clicks
 	return err

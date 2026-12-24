@@ -28,7 +28,8 @@ const usage = `hyprghost: a hidden Hyprland desktop for AI agents
   move X Y  |  drag X1 Y1 X2 Y2  |  scroll N     (N > 0 scrolls down)
   copy TEXT  |  copy --file IMAGE  |  copy < FILE
   paste [FILE]               prints text; saves an image and prints its path
-  show [NAME]                show or hide the desktop on your screen
+  show [--clipboard] [NAME]  show or hide the desktop on your screen;
+                             --clipboard shares yours while it is visible
   list                       names of the open desktops
   env                        shell variables to use other tools inside
   exec [--open] [--legacy-dispatch] CMD...    run in the foreground inside
@@ -96,11 +97,20 @@ func cli(d *Desktop, args []string) error {
 			fmt.Println(name)
 		}
 		return nil
-	case cmd == "show" && n <= 1:
-		if n == 1 {
+	case cmd == "show":
+		show := (*Desktop).Show
+		if n > 0 && args[0] == "--clipboard" {
+			show, args = (*Desktop).ShowShared, args[1:]
+		}
+		if len(args) > 1 || len(args) == 1 && strings.HasPrefix(args[0], "-") {
+			return errUsage
+		}
+		if len(args) == 1 {
 			d = newDesktop(args[0])
 		}
-		return d.Show()
+		return show(d)
+	case cmd == "share-clipboard" && n == 0: // started by show --clipboard
+		return d.shareClipboard()
 	case cmd == "mcp":
 		return serveMCP(d)
 	case cmd == "run" && n > 0:

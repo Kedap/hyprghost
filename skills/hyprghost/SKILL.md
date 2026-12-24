@@ -46,6 +46,7 @@ click worked.
 | `copy "text"`, `copy --file a.png`, `copy < file` | fills the hidden clipboard |
 | `paste [FILE]` | prints text; saves an image and prints its path |
 | `show` | shows or hides the desktop on the user's screen; only when they ask |
+| `show --clipboard` | the same, sharing the user's clipboard while visible; only when they ask for exactly that |
 | `exec CMD…` | runs in the foreground inside, e.g. `hyprghost exec hyprctl layers` |
 | `close` | closes everything inside |
 

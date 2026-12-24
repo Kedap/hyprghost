@@ -268,3 +268,60 @@ func TestMCP(t *testing.T) {
 	s.Close()
 	eventually(t, "close on disconnect", func() bool { _, err := os.Stat(d.dir); return err != nil })
 }
+
+// The "user" here is another hidden desktop, so the real clipboard stays untouched.
+func TestSharedClipboard(t *testing.T) {
+	hg := ghost(t)
+	if out, err := hg("open"); err != nil {
+		t.Fatal(out)
+	}
+	t.Cleanup(func() { hg("close") })
+	bin, name := os.Getenv("HYPRGHOST_TEST_BIN"), os.Getenv("HYPRGHOST")+"-inner"
+	user := func(args ...string) string {
+		out, _ := hg(append([]string{"exec"}, args...)...)
+		return out
+	}
+	inner := func(args ...string) string {
+		return user(append([]string{"env", "HYPRGHOST=" + name, bin}, args...)...)
+	}
+	if out := inner("open"); !strings.HasPrefix(out, "open") {
+		t.Fatal(out)
+	}
+	t.Cleanup(func() { inner("close") })
+	userCopy := func(args ...string) {
+		user("sh", "-c", `wl-copy "$@" >/dev/null 2>&1`, "sh", args[0], args[1], args[2])
+	}
+	userPaste := func() string { return user("wl-paste", "--no-newline") }
+	text := "text/plain;charset=utf-8"
+
+	// Old contents of the hidden desktop must not reach the user, nor a password go in.
+	inner("copy", "old")
+	userCopy("--sensitive", "--", "secret") // wl-clipboard 2.3
+	if out := inner("show", "--clipboard"); out != "" {
+		t.Fatal(out)
+	}
+	time.Sleep(time.Second)
+	if got := inner("paste"); got != "old" {
+		t.Errorf("inside, after a password: %q", got)
+	}
+	if got := userPaste(); got != "secret" {
+		t.Errorf("the user's clipboard became %q", got)
+	}
+
+	userCopy("--type", text, "from the user")
+	eventually(t, "user to hidden", func() bool { return inner("paste") == "from the user" })
+	inner("copy", "from inside")
+	eventually(t, "hidden to user", func() bool { return userPaste() == "from inside" })
+	img := testImage(t)
+	want, _ := os.ReadFile(img)
+	inner("copy", "--file", img)
+	eventually(t, "image to user", func() bool { return userPaste() == strings.TrimSpace(string(want)) })
+
+	inner("show")
+	time.Sleep(time.Second)
+	userCopy("--type", text, "private")
+	time.Sleep(time.Second)
+	if got := inner("paste"); got == "private" {
+		t.Error("still shared after hiding")
+	}
+}

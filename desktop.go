@@ -533,13 +533,17 @@ func (d *Desktop) Scroll(n int) error {
 
 // Copy fills the clipboard. Without a type, wl-copy works it out from the data.
 func (d *Desktop) Copy(data []byte, mimeType string) error {
-	var args []string
-	if mimeType != "" {
-		args = []string{"--type", mimeType}
-	}
 	env, err := d.env()
 	if err != nil {
 		return err
+	}
+	return copyTo(env, data, mimeType)
+}
+
+func copyTo(env []string, data []byte, mimeType string) error {
+	var args []string
+	if mimeType != "" {
+		args = []string{"--type", mimeType}
 	}
 	if _, err := lookPath("wl-copy"); err != nil {
 		return err
@@ -559,19 +563,31 @@ func (d *Desktop) CopyFile(file string) error {
 
 // Paste returns the clipboard: an image if there is one, else its text.
 func (d *Desktop) Paste() (string, []byte, error) {
-	out, err := d.inside(nil, "wl-paste", "--list-types")
+	env, err := d.env()
 	if err != nil {
 		return "", nil, err
 	}
-	types := strings.Fields(string(out))
+	return pasteFrom(env)
+}
+
+func clipTypes(env []string) ([]string, error) {
+	out, err := output(env, nil, "wl-paste", "--list-types")
+	return strings.Fields(string(out)), err
+}
+
+func pasteFrom(env []string) (string, []byte, error) {
+	types, err := clipTypes(env)
+	if err != nil {
+		return "", nil, err
+	}
 	i := slices.Index(types, "image/png")
 	if i < 0 {
 		i = slices.IndexFunc(types, func(t string) bool { return strings.HasPrefix(t, "image/") })
 	}
 	if i >= 0 {
-		data, err := d.inside(nil, "wl-paste", "--type", types[i])
+		data, err := output(env, nil, "wl-paste", "--type", types[i])
 		return types[i], data, err
 	}
-	data, err := d.inside(nil, "wl-paste", "--no-newline")
+	data, err := output(env, nil, "wl-paste", "--no-newline")
 	return "text/plain", data, err
 }

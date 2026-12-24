@@ -77,6 +77,13 @@ that keeps rendering, with its own D-Bus. Screenshots come from `grim`, keys fro
 `wtype`, and clicks from the compositor's own virtual pointer protocol: no root, no
 uinput, no daemon.
 
+## Sharing your clipboard
+
+The hidden desktop has its own clipboard. To copy and paste between it and yours, by
+hand, show it with `hyprghost show --clipboard`: text and images cross both ways until
+you hide it. What your password manager marks as a password does not cross. The rest
+does, and the agent can read it: what you copied last stays inside after hiding.
+
 ## It is not a sandbox
 
 Programs inside run as you, with your files, network and accounts. The hidden

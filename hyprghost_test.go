@@ -325,3 +325,25 @@ func TestSharedClipboard(t *testing.T) {
 		t.Error("still shared after hiding")
 	}
 }
+
+// The accessibility bus of a session is a socket named after DISPLAY. Sharing the
+// name would leave screen readers and similar tools without the user's.
+func TestAccessibilityBus(t *testing.T) {
+	hg := ghost(t)
+	if out, err := hg("open"); err != nil {
+		t.Fatal(out)
+	}
+	t.Cleanup(func() { hg("close") })
+	out, err := hg("exec", "busctl", "--user", "call", "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress")
+	if err != nil {
+		t.Skip("needs at-spi2-core: ", out)
+	}
+	socket := filepath.Join(runtimeDir(), "at-spi", "bus_hyprghost-"+os.Getenv("HYPRGHOST"))
+	if !strings.Contains(out, socket) {
+		t.Errorf("the bus is %s, want %s", out, socket)
+	}
+	hg("close")
+	if _, err := os.Stat(socket); err == nil {
+		t.Error("the socket was left behind")
+	}
+}

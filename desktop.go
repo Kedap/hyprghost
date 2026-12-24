@@ -197,6 +197,10 @@ func luaCall(fn string, kvs ...any) string {
 
 var sizeRE = regexp.MustCompile(`^(\d{2,5})x(\d{2,5})$`)
 
+// display is not a real X11 display. The accessibility bus names its socket after it:
+// with the user's DISPLAY it would replace, and then delete, the socket of their session.
+func (d *Desktop) display() string { return "hyprghost-" + d.name }
+
 func (d *Desktop) special() string { return "ghost-" + d.name }
 
 func (d *Desktop) Open(o Options) error {
@@ -246,8 +250,8 @@ func (d *Desktop) Open(o Options) error {
 	inner := fmt.Sprintf(`echo "$$ $DBUS_SESSION_BUS_ADDRESS" >%s; exec Hyprland --config %s >%s 2>&1`,
 		shQuote(born), shQuote(config), shQuote(filepath.Join(d.dir, "hyprland.log")))
 	script := filepath.Join(d.dir, "open.sh")
-	if err := os.WriteFile(script, fmt.Appendf(nil, "#!/bin/sh\nunset HYPRLAND_INSTANCE_SIGNATURE\nexec env %sdbus-run-session sh -c %s\n",
-		extra, shQuote(inner)), 0o700); err != nil {
+	if err := os.WriteFile(script, fmt.Appendf(nil, "#!/bin/sh\nunset HYPRLAND_INSTANCE_SIGNATURE\nexec env DISPLAY=:%s %sdbus-run-session sh -c %s\n",
+		d.display(), extra, shQuote(inner)), 0o700); err != nil {
 		return err
 	}
 	if _, err := output(nil, nil, "hyprctl", "dispatch", fmt.Sprintf(
@@ -335,6 +339,7 @@ func (d *Desktop) cleanup() {
 	for _, f := range []string{"state.json", "born", "open.sh", "hyprland.lua", "hyprland.log", "programs.log", "bin/hyprctl", "bin"} {
 		os.Remove(filepath.Join(d.dir, f))
 	}
+	os.Remove(filepath.Join(runtimeDir(), "at-spi", "bus_"+d.display()))
 	os.Remove(d.dir) // only when empty
 }
 
